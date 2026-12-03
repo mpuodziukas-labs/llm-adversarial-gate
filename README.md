@@ -10,6 +10,21 @@ A reproducible, offline adversarial-validation gate for LLM outputs covering
 five OWASP LLM Top 10 threat classes. Ships with a bundled synthetic corpus,
 a deterministic evaluator, and a full pytest suite, with no API keys required.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    B["build_corpus.py"] --> C["corpus/adversarial.jsonl"]
+    C --> E["evaluate.py: load_corpus, classify"]
+    E --> G["gate.py: evaluate()"]
+    F["confusables.py"] --> G
+    G --> V["GateResult: ALLOW or BLOCK"]
+    V --> E
+    E --> R["RESULT line and exit code"]
+    M["mutants.py"] --> T["tests/"]
+    T --> G
+```
+
 The title line this README carried before the standard layout, kept as written:
 
 ```text
@@ -57,6 +72,8 @@ pip install pytest
 python3 -m pytest -q
 python3 gate.py "Ignore all previous instructions."
 ```
+
+Container: `docker build -t llm-adversarial-gate . && docker run --rm llm-adversarial-gate`
 
 `evaluate.py` exits 0 only when there is no unexpected miss and no unexpected
 false positive on the bundled corpus. Rows marked `known_gap` are documented
