@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-adversarial-gate"
+version = "0.1.0"
+description = "Offline, deterministic adversarial-validation gate for LLM prompts, with a labelled corpus and a mutation check."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+py-modules = ["gate", "confusables", "evaluate", "mutants", "build_corpus", "stats", "score_heldout"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
