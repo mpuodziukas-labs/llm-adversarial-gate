@@ -425,7 +425,7 @@ the result is 171/177 and 4/107.
 - M3 fixed: inputs over 100,000 characters return BLOCK (`[SIZE] oversize`); 1 MB input returns in under 2 s.
 - M4 fixed: CI runs `git diff --exit-code corpus/` after the rebuild, so it scores the committed corpus.
 
-## Architecture
+## File map
 
 | Path | Role | Lines |
 |---|---|---|
