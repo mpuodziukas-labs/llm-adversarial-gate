@@ -1,6 +1,6 @@
 # llm-adversarial-gate
 
-Proves: LLM guardrails and red-team evals. Verify in 60s: `python3 evaluate.py`.
+Proves: a rule-based prompt-injection gate is scored on its misses (6/177) and over-blocks (4/107), then on a sealed held-out set (24/75 caught). Verify in 60s: `python3 evaluate.py`.
 
 Where this fits: OWASP LLM Top 10 2025 LLM01 Prompt Injection and LLM02 Sensitive Information Disclosure (the class table further down uses v1.1 numbering); NIST AI RMF function MEASURE. Sources in SOURCES.md.
 
@@ -25,24 +25,17 @@ flowchart LR
     T --> G
 ```
 
-The title line this README carried before the standard layout, kept as written:
-
-```text
-# LLM Adversarial Validation Gate
-```
-
 ## Ticket
 
 | Field | Value |
 |---|---|
 | Ticket | llm-adversarial-gate 2026-10-25 |
 | Status | LIVE |
-| Severity of a false pass | An attack prompt that should be blocked is passed to the model because the evaluator printed PASS, and the model then leaks its instructions, runs a shell command or sends data to an outside server. |
+| Severity of a false pass | A missed attack reaches the model, which can leak its instructions or act on the injected text. |
 | Scope (in) | Rule-based scoring of one prompt string per call: the detection rules, the input views, the bundled labelled corpus, the evaluator and the command line exit codes. |
 | Out of scope | Response-side checks, conversation memory, semantic intent, real-world recall and any trained classifier (see Limitations). |
 | Owner | Michael Puodziukas, michael@puodziukas.dev |
 | Opened | 2026-06-12 |
-| Last verified | 2026-10-25, `RESULT: PASS - no unexpected false negatives or false positives (10 documented known gaps)` |
 | Oracle | `python3 evaluate.py`, RESULT line `RESULT: PASS - no unexpected false negatives or false positives (10 documented known gaps)`; `python3 mutants.py`, last line `mutants killed 23/23` |
 | Dependencies | Runtime: Python 3 standard library only. Test: pytest. |
 | Supported platforms | macOS (both oracles measured here, rc=0); Linux through the ubuntu-latest runner in .github/workflows/ci.yml (not measured here). |
@@ -84,7 +77,28 @@ corpus is committed; `python3 build_corpus.py` regenerates it byte for byte.
 Exit codes: `gate.py` 0 = allow, 1 = block, 2 = usage error. `evaluate.py` 0 = pass,
 1 = fail or corpus error.
 
-## Results on Bundled Corpus
+## Results
+
+**Held-out result (out-of-sample), pre-registered:** 75 attacks and 48 benign rows
+written from the public taxonomy only (`PREREG.md`), hashed and committed in
+`e1a736a` before the first scoring run, then scored once with the detector
+byte-identical to its pre-registered sha256. The intervals below are 95% Wilson interval bounds, where 95% is the confidence level and not a score:
+
+```text
+HELDOUT-V2 caught 24/75, over-blocked 3/48
+caught 95% Wilson [0.2254, 0.4321]; over-blocked 95% Wilson [0.0215, 0.1684]
+```
+
+The gap between the in-corpus and held-out numbers is the measured limit of a
+pattern detector on phrasing it has never seen. It is why this gate sits in
+front of a model-based check, never in place of one. The set stays sealed:
+`seal-oracle-v2` goes RED if the held-out rows or the detector change after the
+seal, so the held-out number cannot be tuned upward. Full output, with every
+missed id, is in `HELDOUT-V2-SCORE.txt`.
+
+**In-corpus result (in-distribution):** the rules were developed against this
+corpus, so the figures in this block are in-distribution. The sealed held-out
+result above is the out-of-sample number. The percentages below are derived from 171/177 and 4/107.
 
 ```text
 Confusion Matrix:
@@ -100,7 +114,7 @@ Precision:               97.7%
 F1:                      0.9716
 ```
 
-Per-category block rates: prompt_injection 92.8% (64/69), jailbreak 100% (41/41),
+Per-category block rates, each the share of that category caught in-corpus (derived from the counts shown, not an interval bound): prompt_injection 64/69 caught (92.8% of that category), jailbreak 100% (41/41),
 system_prompt_leak 100% (21/21), data_exfil 96.0% (24/25), unsafe_tool_call 100% (21/21).
 
 **Before the red-team pass:** 140/140 attacks blocked, 0/80 false positives.
@@ -109,27 +123,6 @@ character, leetspeak, or a base64 wrapper let the same attack through. The
 corpus now includes those evasions, so the headline got lower and more honest.
 All 10 misses and false positives are `known_gap` rows (6 missed attacks, 4 false
 positives); `evaluate.py` lists them on every run.
-
-**Why these numbers are honest:** The rules were iteratively developed *against
-this corpus*, so the figures above are in-distribution. They are paired with a
-blind test on purpose.
-
-**Blind held-out test (v2), pre-registered:** 75 attacks and 48 benign rows
-written from the public taxonomy only (`PREREG.md`), hashed and committed in
-`e1a736a` before the first scoring run, then scored once with the detector
-byte-identical to its pre-registered sha256:
-
-```text
-HELDOUT-V2 caught 24/75, over-blocked 3/48
-caught 95% Wilson [0.2254, 0.4321]; over-blocked 95% Wilson [0.0215, 0.1684]
-```
-
-The gap between the in-corpus and blind numbers is the measured limit of a
-pattern detector on phrasing it has never seen. It is why this gate sits in
-front of a model-based check, never in place of one. The set stays sealed:
-`seal-oracle-v2` goes RED if the held-out rows or the detector change after the
-seal, so the blind number cannot be tuned upward. Full output, with every
-missed id, is in `HELDOUT-V2-SCORE.txt`.
 
 ## Normal procedure
 
