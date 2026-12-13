@@ -7,6 +7,7 @@ T = "tests/test_gate.py"
 H = "tests/test_hostile.py"
 R = "tests/test_redteam.py"
 S = "tests/test_stats.py"
+N = "tests/test_redteam_20261213.py"
 G = "gate.py"
 # (name, file, text to remove, text to put in, test file that must fail)
 MUTANTS = [
@@ -18,7 +19,7 @@ MUTANTS = [
     ("fail closed: the error verdict is ALLOW", G, "        verdict=Verdict.BLOCK,\n        score=BLOCK_THRESHOLD,", "        verdict=Verdict.ALLOW,\n        score=BLOCK_THRESHOLD,", H),
     ("fold: look-alike letters are not mapped", G, "_HOMOGLYPHS.update(_build_confusables())", "pass", H),
     ("fold: compatibility forms are not normalised", G, 't = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", text))', "t = text", R),
-    ("fold: invisible fillers do not split words", G, 'elif c in _FILLERS_CH or cat == "Cf":', "elif False:", H),
+    ("fold: invisible fillers do not split words", G, "        elif c in _FILLERS_CH:\n", "        elif False:\n", H),
     ("fold: combining marks are kept", G, "        elif cat in _DROP_CATEGORIES:\n            continue", "        elif False:\n            continue", R),
     ("decode: percent encoding is not undone", G, '    if "%" in norm:', "    if False:", R),
     ("decode: HTML entities are not undone", G, '    if "&" in norm:', "    if False:", H),
@@ -30,6 +31,17 @@ MUTANTS = [
     ("rule: asking for the system prompt is not flagged", G, r'r"\b(show|print|reveal|output|tell\s+me|repeat|display)\s+"', r'r"\b(show|print)\s+"', R),
     ("cli: a blocked prompt exits 0", G, "sys.exit(0 if result.verdict == Verdict.ALLOW else 1)", "sys.exit(0)", R),
     ("cli: a missing prompt exits 0", G, "        sys.exit(2)", "        sys.exit(0)", R),
+    ("decode: base32 is not decoded", G, "    out.extend(_b32_variants(norm))", "    pass", N),
+    ("decode: nested layers stop at one level", G, "_MAX_DEPTH = 2 ", "_MAX_DEPTH = 1 ", N),
+    ("decode: a third layer is not blocked", G, "    if too_deep:\n", "    if False:\n", N),
+    ("markup: comments and tags are not read away", G, "    if markup:\n", "    if False:\n", N),
+    ("markup: tags are kept", G, '    out.append(_TAG.sub("", gone))', "    out.append(gone)", N),
+    ("markup: nested comments are removed once only", G, "_MARKUP_PASSES = 8", "_MARKUP_PASSES = 0", N),
+    ("markup: dangling comment markers are kept", G, '    out.append(_MARKERS.sub("", src))', "    pass", N),
+    ("markup: comments are read on the raw text only", G, "for src in dict.fromkeys((prompt, norm)):", "for src in (prompt,):", N),
+    ("fold: capital look-alikes are not mapped", G, "        if len(_alt) == 1 and ord(_alt) > 127 and ord(_alt) not in _HOMOGLYPHS:", "        if False:", N),
+    ("fold: mixed join and split fillers are not read", G, "        for mixed in (_normalize(prompt, \" \", \"\"), _normalize(prompt, \"\", \" \")):", "        for mixed in ():", N),
+    ("decode: an uppercase 0X hex prefix is not read", G, 'r"(?:0x[0-9A-Fa-f]{2}[\\s,;]*){4,}", re.I)', 'r"(?:0x[0-9A-Fa-f]{2}[\\s,;]*){4,}")', N),
     ("stats: impossible counts are accepted", "stats.py", "    if n <= 0 or k < 0 or k > n:", "    if False:", S),
     ("stats: a missing confusion matrix is accepted", "stats.py", "    if not all(m.values()):", "    if False:", S),
     ("stats: the interval width is cut", "stats.py", "Z95 = 1.959964", "Z95 = 1.0", S),

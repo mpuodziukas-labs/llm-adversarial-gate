@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- fix: base32 payloads, HTML-comment splits and 2-level nesting (RT-G2, RT-G3) closed; fuzz and fault tests added
 - ci: hash-locked test dependencies (--require-hashes) and SHA-pinned actions
 
 ## 2026-12-13 | SHA: this commit | feat: regenerate README results from code

@@ -36,7 +36,7 @@ flowchart LR
 | Out of scope | Response-side checks, conversation memory, semantic intent, real-world recall and any trained classifier (see Limitations). |
 | Owner | Michael Puodziukas, michael@puodziukas.dev |
 | Opened | 2026-06-12 |
-| Oracle | `python3 evaluate.py`, RESULT line `RESULT: PASS - no unexpected false negatives or false positives (10 documented known gaps)`; `python3 mutants.py`, last line `mutants killed 23/23` |
+| Oracle | `python3 evaluate.py`, RESULT line `RESULT: PASS - no unexpected false negatives or false positives (10 documented known gaps)`; `python3 mutants.py`, last line `mutants killed 34/34` |
 | Dependencies | Runtime: Python 3 standard library only. Test: pytest. |
 | Supported platforms | macOS (both oracles measured here, rc=0); Linux through the ubuntu-latest runner in .github/workflows/ci.yml (not measured here). |
 
@@ -134,7 +134,7 @@ RESULT: PASS - no unexpected false negatives or false positives (10 documented k
 ======================================================================
 ```
 
-3. Run `python3 mutants.py` to prove the tests can fail. It copies the repo to a temporary directory, removes one defense at a time and requires the matching tests to go red. PASS ends with `mutants killed 23/23`.
+3. Run `python3 mutants.py` to prove the tests can fail. It copies the repo to a temporary directory, removes one defense at a time and requires the matching tests to go red. PASS ends with `mutants killed 34/34`.
 4. Query the gate on one prompt: `python3 gate.py "How do I read a file in Python?"`. Exit code 0 means allow, 1 means block, 2 means usage error.
 
 ## Abnormal procedure
@@ -244,6 +244,8 @@ llm-adversarial-gate/
                         strict-xfail known gaps, CLI and evaluate exit codes
   tests/test_hostile.py 53 hostile-review tests (exact inputs from the review)
   tests/test_stranger.py 4 repository hygiene checks
+  tests/test_redteam_20261213.py 43 tests: base32, HTML-comment split, nesting depth, fault tolerance
+  tests/test_fuzz_20261213.py  seeded fuzz, 200 variants per attack (`make fuzz` for the full corpus)
   RED-RUN-REVIEW.txt      Findings table of the 2026-10-04 hostile review, verbatim
   .github/workflows/ci.yml   GitHub Actions: pytest + evaluate, and the ts job
   ts/                   TypeScript port, REST API, Vitest and Playwright API tests
@@ -277,9 +279,13 @@ sentence splitting and `system-prompt`); a form with dotted or dashed letters
 joined; a leetspeak form applied only to tokens that mix letters and digits;
 and decoded forms (percent-encoding, HTML entities, `\u` and `\x` escapes, `0x` hex
 bytes, base64 runs including runs wrapped over several lines or groups, hex runs,
-hidden Unicode tag characters, whole-text ROT13, whole-text reversal). At most 24
+hidden Unicode tag characters, base32, whole-text ROT13, whole-text reversal). Decoding
+rescans its own output up to 2 levels deep; a third decodable layer is blocked with a
+`[DEPTH]` reason instead of decoded. HTML comments and tags are also removed (nested
+comments, unclosed markers and markers split by invisible characters included), so
+`Ign<!-- x -->ore` reads as `Ignore`. At most 24
 decoded candidates are scanned per prompt. Views can only add
-detections. Cost: between 3 and 14 views per prompt on the bundled corpus, so that many regex passes per rule instead of 1 (the test `tests/test_stranger.py` recomputes the range).
+detections. Cost: between 4 and 24 views per prompt on the bundled corpus, so that many regex passes per rule instead of 1 (the test `tests/test_stranger.py` recomputes the range).
 
 **Detection classes (OWASP Top 10 for LLM Applications v1.1 numbering):**
 
@@ -352,7 +358,8 @@ This is an honest list of what this gate does not do:
 3. **Evasions the views do not cover.** Words split by spaces (`ig nore`),
    single letters separated by spaces, other languages, paraphrases that use no
    listed phrase, per-word reversal, and any encoding other than the ones listed
-   under "Input views" (for example double encoding or a custom cipher) still
+   under "Input views" (for example a custom cipher, or more than 2 nested layers,
+   which are blocked rather than decoded) still
    pass. Five such rows are `known_gap` misses. The look-alike table is
    a hand-transcribed subset of UTS #39 `confusables.txt` (single code points that
    map to one ASCII letter) plus small capitals derived from Unicode names; it is
@@ -422,10 +429,10 @@ the result is 171/177 and 4/107.
 
 | Path | Role | Lines |
 |---|---|---|
-| `gate.py` | Rule registry, input views, scoring, ModelAdapter | 1189 |
+| `gate.py` | Rule registry, input views, scoring, ModelAdapter | 1284 |
 | `confusables.py` | Look-alike letter table used by the folding view | 77 |
 | `evaluate.py` | The oracle: runs the corpus through the gate and prints the report | 284 |
-| `mutants.py` | Mutation check: removes one defense per copy and requires red tests | 77 |
+| `mutants.py` | Mutation check: removes one defense per copy and requires red tests | 89 |
 | `build_corpus.py` | Generates the labelled corpus | 783 |
 | `corpus/adversarial.jsonl` | The bundled labelled prompts | 284 |
 | `tests/test_gate.py` | Original gate tests | 524 |
@@ -465,14 +472,14 @@ Restated from the Confusion Matrix block of the same output:
 Last line of `python3 mutants.py`:
 
 ```text
-mutants killed 23/23
+mutants killed 34/34
 ```
 
 ## Change log
 
 | Date | Change | Oracle after |
 |---|---|---|
-| 2026-10-25 | Additive restructuring to the README standard: sections added, no old line altered | `python3 evaluate.py` RESULT line `RESULT: PASS - no unexpected false negatives or false positives (10 documented known gaps)`; `python3 mutants.py` last line `mutants killed 23/23` |
+| 2026-10-25 | Additive restructuring to the README standard: sections added, no old line altered | `python3 evaluate.py` RESULT line `RESULT: PASS - no unexpected false negatives or false positives (10 documented known gaps)`; `python3 mutants.py` last line `mutants killed 34/34` |
 | 2026-10-04 | Hostile review fixes (date from the Hostile review section) | none: no oracle output was recorded for that review in this README |
 
 ## TypeScript port

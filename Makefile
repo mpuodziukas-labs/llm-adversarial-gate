@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: test mutants regen check
+.PHONY: test mutants fuzz regen check
 
 # RESULTS_CMD prints the README results table from the corpus and the gate
 RESULTS_CMD ?= $(PYTHON) report.py
@@ -9,6 +9,10 @@ RESULTS_CMD ?= $(PYTHON) report.py
 test:
 	$(PYTHON) evaluate.py
 	$(PYTHON) -m pytest -q tests
+
+# full 200-variant fuzz over every corpus attack (slow)
+fuzz:
+	FUZZ_CORPUS=1 $(PYTHON) -m pytest -q tests/test_fuzz_20261213.py
 
 # removes each defense in a scratch copy; exit 0 only if every mutant turns its tests red
 mutants:

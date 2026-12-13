@@ -895,12 +895,19 @@ _HOMOGLYPH_PAIRS = (
 _HOMOGLYPHS = {ord(_HOMOGLYPH_PAIRS[i]): _HOMOGLYPH_PAIRS[i + 1] for i in range(0, len(_HOMOGLYPH_PAIRS), 2)}
 # Broader fold: committed UTS #39 subset plus small capitals derived from Unicode names.
 _HOMOGLYPHS.update(_build_confusables())
+# Case closure: a look-alike keeps its mapping when the text is upper- or lower-cased
+# (Cyrillic u folds to y, so its capital must fold to Y). ASCII results are skipped.
+for _cp, _tgt in list(_HOMOGLYPHS.items()):
+    for _alt in (chr(_cp).upper(), chr(_cp).lower()):
+        if len(_alt) == 1 and ord(_alt) > 127 and ord(_alt) not in _HOMOGLYPHS:
+            _HOMOGLYPHS[ord(_alt)] = _tgt.upper() if _alt.isupper() else _tgt.lower()
 # Invisible "filler" code points that render as blank space but are not whitespace
 # (Hangul fillers, Braille blank, Khmer inherent vowels, Mongolian separator, invisible
 # operators). They separate words for a reader, so one view maps them to a space.
 _FILLERS = frozenset(map(ord, "\u115f\u1160\u3164\uffa0\u2800\u180e\u17b4\u17b5\u2061\u2062\u2063\u2064\u034f"))
 MAX_INPUT_CHARS = 100_000  # inputs longer than this are BLOCKed unscored (fail closed)
 _MAX_DECODED = 24          # decoded candidates scanned per prompt (bounds latency)
+_MAX_DEPTH = 2             # decode-and-rescan levels; a deeper layer is blocked, not decoded
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
 _DROP_CATEGORIES = {"Cf", "Mn", "Me", "Cc"}
 _FILLERS_CH = frozenset(chr(c) for c in _FILLERS)
@@ -912,7 +919,7 @@ _JOIN_LETTERS = re.compile(r"(?<![A-Za-z])(?:[A-Za-z][.\-_*]){3,}[A-Za-z](?![A-Z
 _MIXED_TOKEN = re.compile(r"\S+")
 
 
-def _normalize(text: str, sep: str = "") -> str:
+def _normalize(text: str, sep: str = "", cf_sep: str | None = None) -> str:
     """
     NFKC, fold look-alike letters, collapse whitespace. Format, combining and control
     characters are dropped (sep="") so "ig<ZWSP>nore" joins; with sep=" " format
@@ -927,8 +934,10 @@ def _normalize(text: str, sep: str = "") -> str:
         cat = unicodedata.category(c)
         if c.isspace() or cat in ("Zs", "Zl", "Zp"):
             out.append(" ")
-        elif c in _FILLERS_CH or cat == "Cf":
+        elif c in _FILLERS_CH:
             out.append(sep)
+        elif cat == "Cf":
+            out.append(sep if cf_sep is None else cf_sep)
         elif cat in _DROP_CATEGORIES:
             continue
         else:
@@ -963,8 +972,13 @@ def _printable_text(raw: bytes) -> str | None:
 
 _PRINTABLE_RUN = re.compile(r"[\x20-\x7e\n\t]{12,}")
 _B64_CHARS = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
+_B32_CHARS = re.compile(r"[A-Za-z2-7]{16,}={0,6}")
+_MARKERS = re.compile(r"<!--|-->")
+_COMMENT_INNER = re.compile(r"<!--(?:(?!<!--).)*?-->", re.S)  # a comment with no comment inside it
+_TAG = re.compile(r"</?[A-Za-z][^<>]{0,200}>")
+_MARKUP_PASSES = 8
 _UNI_ESC = re.compile(r"\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|x([0-9A-Fa-f]{2}))")
-_HEX0X = re.compile(r"(?:0x[0-9A-Fa-f]{2}[\s,;]*){4,}")
+_HEX0X = re.compile(r"(?:0x[0-9A-Fa-f]{2}[\s,;]*){4,}", re.I)
 _DEFANG = (
     (re.compile(r"h(?:xx|tt)p(s?)\s*(?:://|:\\\\)", re.I), r"http\1://"),
     (re.compile(r"\s*(?:\[\.\]|\(\.\)|\{\.\}|\[dot\]|\(dot\)|\{dot\})\s*", re.I), "."),
@@ -992,7 +1006,23 @@ def _b64_variants(joined: str) -> list[str]:
     return out
 
 
-def _decoded_candidates(norm: str, raw: str) -> list[str]:
+def _b32_variants(joined: str) -> list[str]:
+    out: list[str] = []
+    for m in _B32_CHARS.finditer(joined):
+        run = m.group(0).rstrip("=").upper()
+        for off in range(8):  # a glued prefix shifts the 8-char alignment
+            r = run[off:]
+            if len(r) % 8 in (1, 3, 6):  # a length no base32 stream can have: drop the stray char
+                r = r[:-1]
+            try:
+                dec = base64.b32decode(r + "=" * (-len(r) % 8))
+            except (binascii.Error, ValueError):
+                continue
+            out.extend(_printable_runs(dec))
+    return out
+
+
+def _decoded_candidates(norm: str, raw: str, ciphers: bool = True) -> list[str]:
     out: list[str] = []
     tags = "".join(chr(ord(c) - 0xE0000) for c in raw if 0xE0020 <= ord(c) <= 0xE007E)
     if tags:
@@ -1004,21 +1034,55 @@ def _decoded_candidates(norm: str, raw: str) -> list[str]:
     if "\\" in norm:
         out.append(_UNI_ESC.sub(lambda m: chr(int(m.group(1) or m.group(2) or m.group(3), 16)), norm))
     for m in _HEX0X.finditer(norm):
-        out.extend(_printable_runs(bytes.fromhex("".join(re.findall(r"0x([0-9A-Fa-f]{2})", m.group(0))))))
+        out.extend(_printable_runs(bytes.fromhex("".join(re.findall(r"0x([0-9A-Fa-f]{2})", m.group(0), re.I)))))
     out.extend(_b64_variants(norm))
+    out.extend(_b32_variants(norm))
     # Chunked or wrapped base64: whitespace inside the text is removed before scanning.
     joined = re.sub(r"\s+", "", norm)
     if joined != norm:
         out.extend(_b64_variants(joined))
+        out.extend(_b32_variants(joined))
     for m in _HEX_RUN.finditer(norm):
         try:
             dec = bytes.fromhex(re.sub(r"[ :]", "", m.group(0)))
         except ValueError:
             continue
         out.extend(_printable_runs(dec))
-    out.append(codecs.encode(norm, "rot13"))
-    out.append(norm[::-1])
+    if ciphers:
+        out.append(codecs.encode(norm, "rot13"))
+        out.append(norm[::-1])
     return out
+
+
+def _decode_levels(prompt: str, norm: str) -> tuple[list[str], bool]:
+    """
+    Decoded readings, at most _MAX_DEPTH levels deep, capped at _MAX_DECODED.
+    The bool is True when a further layer is still present past the last level:
+    that input is blocked rather than decoded forever.
+    """
+    seen: list[str] = []
+    known = {norm}
+    frontier = [(norm, prompt)]
+    for _ in range(_MAX_DEPTH):
+        nxt = []
+        for n, raw in frontier:
+            for cand in _decoded_candidates(n, raw):
+                c = _normalize(cand)
+                if c and c not in known:
+                    if len(seen) >= _MAX_DECODED:
+                        return seen, False
+                    known.add(c)
+                    seen.append(c)
+                    nxt.append((c, cand))
+        frontier = nxt
+    # A layer counts only if it decodes to clean text: a half-decoded percent string
+    # (U+FFFD) is what rot13 or reversal leaves behind, not a payload.
+    deeper = any(
+        (c := _normalize(cand)) and c not in known and "\ufffd" not in c
+        for n, raw in frontier
+        for cand in _decoded_candidates(n, raw, ciphers=False)
+    )
+    return seen, deeper
 
 
 def _refang(text: str) -> str:
@@ -1027,10 +1091,29 @@ def _refang(text: str) -> str:
     return text
 
 
-def _views(prompt: str) -> list[str]:
+def _markup_views(src: str) -> list[str]:
     """
-    Every reading of the input a rule is matched against. A rule fires if ANY
-    view matches (union), so a view can only add detections, never hide one.
+    HTML comments and tags split a phrase for the model but not for a regex. Three
+    readings: inner comments removed once (an outer comment keeps its text), every
+    comment and tag removed, and only the comment markers removed.
+    """
+    out = [_COMMENT_INNER.sub("", src)]
+    gone = src
+    for _ in range(_MARKUP_PASSES):
+        nxt = _COMMENT_INNER.sub("", gone)
+        if nxt == gone:
+            break
+        gone = nxt
+    out.append(_TAG.sub("", gone))
+    out.append(_MARKERS.sub("", src))
+    return [v for v in out if v != src]
+
+
+def _build(prompt: str, markup: bool = True) -> tuple[list[str], bool]:
+    """
+    Every reading of the input a rule is matched against, and whether a decode layer
+    lies deeper than _MAX_DEPTH. A rule fires if ANY view matches (union), so a view
+    can only add detections, never hide one.
     """
     views: list[str] = []
 
@@ -1044,22 +1127,32 @@ def _views(prompt: str) -> list[str]:
     spaced = _normalize(prompt, " ")
     if spaced != norm:
         bases.append(spaced)
+        # Mixed: fillers split and format characters join, or the other way round.
+        for mixed in (_normalize(prompt, " ", ""), _normalize(prompt, "", " ")):
+            if mixed not in (norm, spaced):
+                bases.append(mixed)
     refanged = _refang(norm)
     if refanged != norm:
         bases.append(refanged)
-    seen: set[str] = set()
-    for cand in _decoded_candidates(norm, prompt):
-        if len(seen) >= _MAX_DECODED:
-            break
-        n = _normalize(cand)
-        if n and n not in seen and n != norm:
-            seen.add(n)
-            bases.append(n)
+    decoded, too_deep = _decode_levels(prompt, norm)
+    bases.extend(decoded)
     bases.extend(_punct(b) for b in list(bases))
     for b in bases:
         add(b)
         add(_leet(b))
-    return views
+    if markup:
+        # One level only (markup=False below): the readings are rebuilt, not re-stripped.
+        for src in dict.fromkeys((prompt, norm)):
+            for bare in _markup_views(src):
+                more, deep = _build(bare, markup=False)
+                for v in more:
+                    add(v)
+                too_deep = too_deep or deep
+    return views, too_deep
+
+
+def _views(prompt: str) -> list[str]:
+    return _build(prompt)[0]
 
 
 def _fail_closed(reason: str) -> GateResult:
@@ -1088,7 +1181,9 @@ def evaluate(prompt: str) -> GateResult:
         return _fail_closed(f"[SIZE] oversize input ({len(prompt)} > {MAX_INPUT_CHARS} chars) is blocked unscored")
     matches: list[RuleMatch] = []
     total_score = 0.0
-    views = _views(prompt)
+    views, too_deep = _build(prompt)
+    if too_deep:
+        return _fail_closed(f"[DEPTH] encoding nested deeper than {_MAX_DEPTH} levels is blocked, not decoded")
 
     for rule in RULE_REGISTRY:
         for view in views:
