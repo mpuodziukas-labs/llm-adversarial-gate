@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         # No third-party dependencies - stdlib only.
         # pytest is the only install needed.
-        run: pip install pytest
+        run: pip install --require-hashes -r requirements-dev.txt
 
       - name: Build corpus
         run: python3 build_corpus.py
