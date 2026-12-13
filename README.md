@@ -398,6 +398,8 @@ This is an honest list of what this gate does not do:
    Poisoning), LLM04 (Model DoS), LLM05 (Supply Chain), LLM08 (Excessive
    Agency), LLM09 (Overreliance), LLM10 (Model Theft) are outside scope.
 
+10. **The `ts/` port lags the Python gate.** It does not yet include the 2026-12-13 decoding rules (base32, HTML-comment removal, 2-level nested decoding with the `[DEPTH]` block).
+
 ---
 
 ## Hostile review 2026-10-04
