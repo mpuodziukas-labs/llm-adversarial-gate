@@ -453,12 +453,14 @@ RESULT: PASS - no unexpected false negatives or false positives (10 documented k
 
 Restated from the Confusion Matrix block of the same output:
 
+<!-- results:start -->
 ```text
 | measure | value |
 |---|---|
 | adversarial caught | 171 of 177 |
 | benign over-blocked | 4 of 107 |
 ```
+<!-- results:end -->
 
 Last line of `python3 mutants.py`:
 
