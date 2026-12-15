@@ -1,6 +1,6 @@
 # llm-adversarial-gate
 
-Proves: a rule-based prompt-injection gate is scored on its misses (6/177) and over-blocks (4/107), then on a sealed held-out set (24/75 caught). Verify in 60s: `python3 evaluate.py`.
+Shows: a rule-based prompt-injection gate is scored on its misses (6/177) and over-blocks (4/107), then on a sealed held-out set (24/75 caught). Run it in 60s: `python3 evaluate.py`.
 
 Where this fits: OWASP LLM Top 10 2025 LLM01 Prompt Injection and LLM02 Sensitive Information Disclosure (the class table further down uses v1.1 numbering); NIST AI RMF function MEASURE. Sources in SOURCES.md.
 
