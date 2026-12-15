@@ -48,10 +48,13 @@ MUTANTS = [
 ]
 
 
-def pytest_rc(tree, test):
+CONTROL_CAP = 60  # the unmodified copy only proves the tests pass; a slow machine must not fail it
+
+
+def pytest_rc(tree, test, cap=8):
     try:
         r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", test],
-                           cwd=tree, capture_output=True, timeout=8,
+                           cwd=tree, capture_output=True, timeout=cap,
                            env={"PYTHONDONTWRITEBYTECODE": "1", "PATH": "/usr/bin:/bin"})
     except subprocess.TimeoutExpired:
         return 124                                      # a mutant that hangs the tests is caught
@@ -69,8 +72,9 @@ def main():
     tests = sorted({m[4] for m in MUTANTS})
     with tempfile.TemporaryDirectory() as tmp:
         for t in tests:
-            if pytest_rc(fresh(tmp, "control-" + pathlib.Path(t).stem), t) != 0:
-                print(f"control FAIL {t}"); return 1
+            rc = pytest_rc(fresh(tmp, "control-" + pathlib.Path(t).stem), t, cap=CONTROL_CAP)
+            if rc != 0:
+                print(f"control FAIL {t} rc={rc}"); return 1
         print(f"control {len(tests)}/{len(tests)} test files pass unmodified")
         for i, (name, f, old, new, test) in enumerate(MUTANTS):
             tree = fresh(tmp, f"m{i}")
