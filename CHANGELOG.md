@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16
+
+- docs: first-screen if/then block, control map with OSCAL file, plainer README prose
+
 ## Unreleased
 - fix: mutant control run gets its own time cap, so a slow machine cannot fail it (2026-12-15)
 - docs: plain wording in README (2026-12-14)

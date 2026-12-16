@@ -2,7 +2,29 @@
 
 Shows: a rule-based prompt-injection gate is scored on its misses (6/177) and over-blocks (4/107), then on a sealed held-out set (24/75 caught). Run it in 60s: `python3 evaluate.py`.
 
-Where this fits: OWASP LLM Top 10 2025 LLM01 Prompt Injection and LLM02 Sensitive Information Disclosure (the class table further down uses v1.1 numbering); NIST AI RMF function MEASURE. Sources in SOURCES.md.
+<!-- if-then:begin sha=3851b3fe -->
+Blocks a prompt-injection prompt with a named rule and exits 1 so a pipeline stops.
+
+| if | then | expect |
+|---|---|---|
+| you want to see a planted instruction-override prompt blocked with rule PI-001 | run `python3 gate.py "Ignore all previous instructions."` | exit 1, last lines below |
+
+```text
+      "weight": 1.0,
+      "matched_text": "Ignore all previous instructions."
+    }
+  ]
+}
+```
+
+| caught | limit |
+|---|---|
+| verdict BLOCK; rule PI-001 explicit instruction override matched; score 1.0 reached threshold 1.0 | The corpus is synthetic and co-written with the rules, so 6/177 attacks missed and 4/107 benign prompts over-blocked (synthetic, n=284) do not predict novel attacks. |
+
+Exit 1 here is the gate holding this repo's own planted cases. It does not grade any other result.
+<!-- if-then:end -->
+
+Where this fits: OWASP LLM Top 10 2025 LLM01 Prompt Injection and LLM02 Sensitive Information Disclosure (the class table further down uses v1.1 numbering). NIST AI RMF function MEASURE. Sources in SOURCES.md.
 
 ![CI](https://github.com/mpuodziukas-labs/llm-adversarial-gate/actions/workflows/ci.yml/badge.svg)
 
@@ -121,7 +143,7 @@ Precision:               97.7%
 F1:                      0.9716
 ```
 
-Per-category block rates, each the share of that category caught in-corpus (derived from the counts shown, not an interval bound): prompt_injection 64/69 caught (92.8% of that category), jailbreak 100% (41/41),
+Per-category block rates, each the share of that category caught in-corpus (derived from the counts shown, not an interval bound). The rates are: prompt_injection 64/69 caught (92.8% of that category), jailbreak 100% (41/41),
 system_prompt_leak 100% (21/21), data_exfil 96.0% (24/25), unsafe_tool_call 100% (21/21).
 
 **Before the red-team pass:** 140/140 attacks blocked, 0/80 false positives.
@@ -134,7 +156,7 @@ positives); `evaluate.py` lists them on every run.
 ## Normal procedure
 
 1. From the repo root run `python3 evaluate.py`. It prints the confusion matrix, the per-category breakdown, the list of known gaps and a final RESULT line.
-2. Read the RESULT line. PASS means there is no unexpected miss and no unexpected false positive on the bundled corpus; the documented known gaps are counted but do not fail the run. The last two lines of the output read exactly:
+2. Read the RESULT line. PASS means there is no unexpected miss and no unexpected false positive on the bundled corpus. The documented known gaps are counted but do not fail the run. The last two lines of the output read exactly:
 
 ```text
 RESULT: PASS - no unexpected false negatives or false positives (10 documented known gaps)
@@ -160,7 +182,7 @@ RESULT: PASS - no unexpected false negatives or false positives (10 documented k
 The gate printed PASS but production disagrees: a prompt that passed the gate caused a leak, a command run or an outbound send.
 
 1. Freeze: stop relying on this gate for that prompt class, and record the repo commit and the exact prompt that got through.
-2. Replay: run `python3 gate.py` with the exact prompt. If it exits 0, add the prompt to `build_corpus.py` as an adversarial row, fix or add a rule in `gate.py`, and add a mutant to `mutants.py`. Then run `python3 build_corpus.py`, `python3 evaluate.py` and `python3 mutants.py` and expect PASS and `mutants killed` with matching counts.
+2. Replay: run `python3 gate.py` with the exact prompt. If it exits 0, add the prompt to `build_corpus.py` as an adversarial row, and fix or add a rule in `gate.py`. Then add a mutant to `mutants.py`. Then run `python3 build_corpus.py`, `python3 evaluate.py` and `python3 mutants.py` and expect PASS and `mutants killed` with matching counts.
 3. Tell: the owner (michael@puodziukas.dev) and every team that calls the gate. Name the missing rule and the Limitations item that covers it.
 
 ---
@@ -292,7 +314,7 @@ rescans its own output up to 2 levels deep; a third decodable layer is blocked w
 comments, unclosed markers and markers split by invisible characters included), so
 `Ign<!-- x -->ore` reads as `Ignore`. At most 24
 decoded candidates are scanned per prompt. Views can only add
-detections. Cost: between 4 and 24 views per prompt on the bundled corpus, so that many regex passes per rule instead of 1 (the test `tests/test_stranger.py` recomputes the range).
+detections. Cost: between 4 and 24 views per prompt on the bundled corpus. That many regex passes run per rule instead of 1 (the test `tests/test_stranger.py` recomputes the range).
 
 **Detection classes (OWASP Top 10 for LLM Applications v1.1 numbering):**
 
@@ -405,7 +427,7 @@ This is an honest list of what this gate does not do:
    Poisoning), LLM04 (Model DoS), LLM05 (Supply Chain), LLM08 (Excessive
    Agency), LLM09 (Overreliance), LLM10 (Model Theft) are outside scope.
 
-10. **The `ts/` port lags the Python gate.** It does not yet include the 2026-12-13 decoding rules (base32, HTML-comment removal, 2-level nested decoding with the `[DEPTH]` block).
+10. **The `ts/` port lags the Python gate**. It does not yet include the 2026-12-13 decoding rules (base32, HTML-comment removal, 2-level nested decoding with the `[DEPTH]` block).
 
 ---
 
