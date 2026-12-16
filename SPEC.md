@@ -15,4 +15,4 @@ Limits: synthetic corpus co-developed with the rules, so the figures are not rea
 | oracle | `python3 evaluate.py` | no unexpected false negative or false positive on the labelled corpus |
 | test suite | `make test` | the evaluator and the pytest suite pass on the working tree and in a fresh clone |
 | mutation pass | `make mutants` | each removed defense turns its tests red, exit 0 only when all are killed |
-| single prompt | `python3 gate.py "Ignore all previous instructions."` | a blocked prompt exits nonzero |
+| single prompt | `python3 gate.py "Ignore all previous instructions."` exits nonzero | a blocked prompt is refused |

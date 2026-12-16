@@ -2,6 +2,7 @@
 
 ## 2026-12-16
 
+- docs: the blocked-prompt spec row states its expected exit next to the command
 - docs: first-screen if/then block, control map with OSCAL file, plainer README prose
 
 ## Unreleased
