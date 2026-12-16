@@ -25,6 +25,12 @@ flowchart LR
     T --> G
 ```
 
+The title line this README carried before the standard layout, kept as written:
+
+```text
+# LLM Adversarial Validation Gate
+```
+
 ## Ticket
 
 | Field | Value |
@@ -36,6 +42,7 @@ flowchart LR
 | Out of scope | Response-side checks, conversation memory, semantic intent, real-world recall and any trained classifier (see Limitations). |
 | Owner | Michael Puodziukas, michael@puodziukas.dev |
 | Opened | 2026-06-12 |
+| Last verified | 2026-10-25, `RESULT: PASS - no unexpected false negatives or false positives (10 documented known gaps)` |
 | Oracle | `python3 evaluate.py`, RESULT line `RESULT: PASS - no unexpected false negatives or false positives (10 documented known gaps)`; `python3 mutants.py`, last line `mutants killed 34/34` |
 | Dependencies | Runtime: Python 3 standard library only. Test: pytest. |
 | Supported platforms | macOS (both oracles measured here, rc=0); Linux through the ubuntu-latest runner in .github/workflows/ci.yml (not measured here). |
